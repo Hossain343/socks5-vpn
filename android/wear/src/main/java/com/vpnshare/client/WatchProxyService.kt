@@ -62,6 +62,7 @@ class WatchProxyService : Service() {
         val local = LocalSocksHttpProxy(cfg)
         try {
             local.start()
+            local.verifyUpstream()
             WearSystemProxy.enable(this)
             proxy = local
             VpnState.running = true
