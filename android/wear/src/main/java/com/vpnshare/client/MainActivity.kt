@@ -130,7 +130,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun reportStartError(t: Throwable) {
         Log.e("vpnclient", "Unable to request VPN start", t)
-        VpnState.error = "اتصال از ساعت پشتیبانی نشد: ${t.message ?: t.javaClass.simpleName}"
+        val chain = generateSequence(t) { it.cause }.toList()
+        val detail = chain.mapNotNull { it.message }.joinToString(" ")
+        val vpnApiUnavailable = detail.contains("IConnectivityManager") ||
+            detail.contains("prepareVpn") || detail.contains("Attempt to invoke interface method")
+        VpnState.error = if (vpnApiUnavailable) {
+            "سرویس VPN سیستم روی این ساعت در دسترس نیست؛ اتصال سراسری روی این نسخهٔ Wear OS ممکن نیست."
+        } else {
+            "اتصال شروع نشد: ${t.message ?: t.javaClass.simpleName}"
+        }
         render()
         Toast.makeText(this, VpnState.error, Toast.LENGTH_LONG).show()
     }
