@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "VpnShareClient"
-include(":app")
+include(":app", ":core", ":wear")
