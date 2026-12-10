@@ -83,7 +83,7 @@ jobs:
 
       - name: Build APKs
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug assembleRelease
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :wear:assembleDebug :wear:assembleRelease
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -97,6 +97,20 @@ jobs:
         with:
           name: vpnclient-release-apk
           path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload Wear OS debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: wear-os-debug-apk
+          path: android/wear/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Wear OS release APK (debug-signed, installable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: wear-os-release-apk
+          path: android/wear/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
       - name: Upload native libs
