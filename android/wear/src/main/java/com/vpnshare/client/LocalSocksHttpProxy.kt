@@ -38,6 +38,14 @@ class LocalSocksHttpProxy(
     @Volatile private var server: ServerSocket? = null
     @Volatile private var acceptThread: Thread? = null
 
+    fun verifyUpstream() {
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(config.host.trim(), config.port), CONNECT_TIMEOUT_MS)
+            socket.soTimeout = CONNECT_TIMEOUT_MS
+            socks5Authenticate(socket)
+        }
+    }
+
     fun start() {
         check(running.compareAndSet(false, true)) { "Proxy is already running" }
         try {
@@ -156,7 +164,7 @@ class LocalSocksHttpProxy(
         }
     }
 
-    private fun socks5Connect(socket: Socket, host: String, port: Int) {
+    private fun socks5Authenticate(socket: Socket) {
         val input = socket.getInputStream()
         val output = socket.getOutputStream()
         val userBytes = config.user.toByteArray(StandardCharsets.UTF_8)
@@ -165,7 +173,6 @@ class LocalSocksHttpProxy(
         if (useAuth && (userBytes.isEmpty() || passBytes.isEmpty() || userBytes.size > 255 || passBytes.size > 255)) {
             throw IllegalArgumentException("SOCKS5 username and password must both be 1–255 UTF-8 bytes")
         }
-
         output.write(if (useAuth) byteArrayOf(5, 2, 0, 2) else byteArrayOf(5, 1, 0))
         output.flush()
         val version = input.read()
@@ -184,7 +191,12 @@ class LocalSocksHttpProxy(
             }
             else -> throw IOExceptionLike("SOCKS5 server selected an unsupported authentication method")
         }
+    }
 
+    private fun socks5Connect(socket: Socket, host: String, port: Int) {
+        socks5Authenticate(socket)
+        val input = socket.getInputStream()
+        val output = socket.getOutputStream()
         val address = numericAddress(host)
         when {
             address is java.net.Inet4Address -> {

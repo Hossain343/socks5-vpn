@@ -36,7 +36,7 @@ adb connect WATCH_IP:DEBUG_PORT
 adb shell pm grant com.vpnshare.client.wear android.permission.WRITE_SECURE_SETTINGS
 ```
 
-The watch then sets the system HTTP proxy to `127.0.0.1:10808`; HTTP CONNECT/HTTPS and ordinary HTTP requests are relayed through the SOCKS5 upstream (including SOCKS5 username/password). This is **not a full VPN**: only apps that honor Android's system HTTP proxy use it; arbitrary TCP/UDP, QUIC and apps that bypass system proxy may go directly. Use a SOCKS5 endpoint you trust. The app removes its proxy setting when stopped and clears a stale setting on next launch/boot.
+The app first checks that the SOCKS5 endpoint responds and accepts the configured authentication, then sets the system HTTP proxy to `127.0.0.1:10808`; HTTP CONNECT/HTTPS and ordinary HTTP requests are relayed through the SOCKS5 upstream (including SOCKS5 username/password). This is **not a full VPN**: only apps that honor Android's system HTTP proxy use it; arbitrary TCP/UDP, QUIC and apps that bypass system proxy may go directly. Use a SOCKS5 endpoint you trust. The app removes its proxy setting when stopped and clears a stale setting on next launch/boot.
 
 ## Test against vpnshare-rs
 1. Settings: host, port (+ user/pass), Apply. Then tap the big button.
