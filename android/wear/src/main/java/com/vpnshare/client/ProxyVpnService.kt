@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.util.Log
 
 class ProxyVpnService : VpnService() {
     companion object {
@@ -20,6 +21,7 @@ class ProxyVpnService : VpnService() {
         private const val NOTIFICATION_ID = 1
         private const val TUN_ADDR = "10.8.0.2"
         private const val TUN_DNS = "10.8.0.1"
+        private const val TAG = "vpnclient"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -29,29 +31,42 @@ class ProxyVpnService : VpnService() {
     private val tick = object : Runnable {
         override fun run() {
             if (!VpnState.running) return
-            val stats = Native.stats()
-            if (stats.size < 5 || stats[0] == 0L) {
-                val error = Native.lastError()
-                fail(error.ifEmpty { "اتصال قطع شد" })
-                return
+            try {
+                val stats = Native.stats()
+                if (stats.size < 5 || stats[0] == 0L) {
+                    fail(nativeError().ifEmpty { "اتصال قطع شد" })
+                    return
+                }
+                VpnState.upSpeed = stats[1] - lastUp
+                VpnState.downSpeed = stats[2] - lastDown
+                lastUp = stats[1]
+                lastDown = stats[2]
+                VpnState.totalUp = stats[1]
+                VpnState.totalDown = stats[2]
+                VpnState.sessions = stats[3]
+                notifyState()
+                handler.postDelayed(this, 1000)
+            } catch (t: Throwable) {
+                Log.e(TAG, "VPN stats failed", t)
+                fail("خطا در هسته VPN: ${t.message ?: t.javaClass.simpleName}")
             }
-            VpnState.upSpeed = stats[1] - lastUp
-            VpnState.downSpeed = stats[2] - lastDown
-            lastUp = stats[1]
-            lastDown = stats[2]
-            VpnState.totalUp = stats[1]
-            VpnState.totalDown = stats[2]
-            VpnState.sessions = stats[3]
-            notifyState()
-            handler.postDelayed(this, 1000)
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        goForeground("در حال آماده‌سازی…")
-        when (intent?.action) {
-            ACTION_STOP -> stopVpn()
-            else -> startVpn()
+        try {
+            // Android requires foreground promotion before doing VPN startup work.
+            goForeground("در حال آماده‌سازی…")
+            when (intent?.action) {
+                ACTION_STOP -> stopVpn()
+                else -> startVpn()
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "VPN service startup failed", t)
+            VpnState.error = "شروع سرویس ناموفق بود: ${t.message ?: t.javaClass.simpleName}"
+            stopNativeSafely()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
         }
         return START_NOT_STICKY
     }
@@ -72,32 +87,64 @@ class ProxyVpnService : VpnService() {
             return
         }
 
-        val builder = Builder()
-            .setSession("VPN Share")
-            .setMtu(1500)
-            .addAddress(TUN_ADDR, 24)
-            .addDnsServer(TUN_DNS)
-        try { builder.addDisallowedApplication(packageName) } catch (_: Exception) {}
-        for ((ip, prefix) in Routes.compute()) builder.addRoute(ip, prefix)
-        builder.addRoute(TUN_DNS, 32)
-        if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
+        var detachedFd: Int? = null
+        try {
+            val builder = Builder()
+                .setSession("VPN Share")
+                .setMtu(1500)
+                .addAddress(TUN_ADDR, 24)
+                .addDnsServer(TUN_DNS)
+            try { builder.addDisallowedApplication(packageName) } catch (_: Exception) {}
+            for ((ip, prefix) in Routes.compute()) builder.addRoute(ip, prefix)
+            builder.addRoute(TUN_DNS, 32)
+            if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
 
-        val pfd: ParcelFileDescriptor? = try { builder.establish() } catch (_: Exception) { null }
-        if (pfd == null) {
-            fail("ساخت VPN ناموفق بود")
-            return
+            val pfd: ParcelFileDescriptor = builder.establish()
+                ?: throw IllegalStateException("سیستم تونل VPN را نساخت")
+            val fd = pfd.detachFd()
+            detachedFd = fd
+
+            if (!Native.start(fd, cfg.host.trim(), cfg.port, cfg.user, cfg.pass)) {
+                val reason = nativeError().ifEmpty { "شروع هسته ناموفق بود" }
+                closeDetachedFd(detachedFd)
+                detachedFd = null
+                fail(reason)
+                return
+            }
+            // Native owns and closes the TUN fd after a successful start.
+            detachedFd = null
+            lastUp = 0
+            lastDown = 0
+            VpnState.running = true
+            notifyState()
+            handler.postDelayed(tick, 1000)
+        } catch (t: Throwable) {
+            Log.e(TAG, "VPN tunnel setup failed", t)
+            closeDetachedFd(detachedFd)
+            VpnState.error = "راه‌اندازی تونل ناموفق بود: ${t.message ?: t.javaClass.simpleName}"
+            stopNativeSafely()
+            VpnState.running = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
         }
-        val fd = pfd.detachFd()
-        if (!Native.start(fd, cfg.host.trim(), cfg.port, cfg.user, cfg.pass)) {
-            try { ParcelFileDescriptor.adoptFd(fd).close() } catch (_: Exception) {}
-            fail(Native.lastError().ifEmpty { "شروع هسته ناموفق بود" })
-            return
-        }
-        lastUp = 0
-        lastDown = 0
-        VpnState.running = true
-        notifyState()
-        handler.postDelayed(tick, 1000)
+    }
+
+    private fun nativeError(): String = try {
+        Native.lastError()
+    } catch (t: Throwable) {
+        Log.e(TAG, "Unable to read native error", t)
+        ""
+    }
+
+    private fun closeDetachedFd(fd: Int?) {
+        if (fd == null) return
+        try { ParcelFileDescriptor.adoptFd(fd).close() }
+        catch (t: Throwable) { Log.w(TAG, "Could not close TUN descriptor", t) }
+    }
+
+    private fun stopNativeSafely() {
+        try { Native.stop() }
+        catch (t: Throwable) { Log.e(TAG, "Native VPN stop failed", t) }
     }
 
     private fun fail(message: String) {
@@ -107,7 +154,7 @@ class ProxyVpnService : VpnService() {
 
     private fun stopVpn() {
         handler.removeCallbacks(tick)
-        Native.stop()
+        stopNativeSafely()
         VpnState.running = false
         VpnState.upSpeed = 0
         VpnState.downSpeed = 0
@@ -122,7 +169,7 @@ class ProxyVpnService : VpnService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
-        Native.stop()
+        stopNativeSafely()
         VpnState.running = false
         super.onDestroy()
     }
@@ -130,7 +177,9 @@ class ProxyVpnService : VpnService() {
     private fun openApp() {
         try {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) {}
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to reopen watch UI", t)
+        }
     }
 
     private fun notifyState() {

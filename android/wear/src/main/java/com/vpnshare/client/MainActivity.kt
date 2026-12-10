@@ -14,6 +14,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.Toast
+import android.util.Log
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -98,25 +99,40 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleVpn() {
-        if (VpnState.running) {
-            startVpnService(ProxyVpnService.ACTION_STOP)
-            return
+        try {
+            if (VpnState.running) {
+                startVpnService(ProxyVpnService.ACTION_STOP)
+                return
+            }
+            if (!Prefs.load(this).valid()) {
+                Toast.makeText(this, "ابتدا سرور را تنظیم کنید", Toast.LENGTH_LONG).show()
+                showSettings(true)
+                return
+            }
+            val permissionIntent = VpnService.prepare(this)
+            if (permissionIntent != null) vpnPermission.launch(permissionIntent)
+            else startVpnService(ProxyVpnService.ACTION_START)
+        } catch (t: Throwable) {
+            reportStartError(t)
         }
-        if (!Prefs.load(this).valid()) {
-            Toast.makeText(this, "ابتدا سرور را تنظیم کنید", Toast.LENGTH_LONG).show()
-            showSettings(true)
-            return
-        }
-        val permissionIntent = VpnService.prepare(this)
-        if (permissionIntent != null) vpnPermission.launch(permissionIntent)
-        else startVpnService(ProxyVpnService.ACTION_START)
     }
 
     private fun startVpnService(action: String) {
-        ContextCompat.startForegroundService(
-            this,
-            Intent(this, ProxyVpnService::class.java).setAction(action)
-        )
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, ProxyVpnService::class.java).setAction(action)
+            )
+        } catch (t: Throwable) {
+            reportStartError(t)
+        }
+    }
+
+    private fun reportStartError(t: Throwable) {
+        Log.e("vpnclient", "Unable to request VPN start", t)
+        VpnState.error = "اتصال از ساعت پشتیبانی نشد: ${t.message ?: t.javaClass.simpleName}"
+        render()
+        Toast.makeText(this, VpnState.error, Toast.LENGTH_LONG).show()
     }
 
     private fun saveSettings() {
