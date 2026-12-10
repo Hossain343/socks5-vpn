@@ -1,12 +1,10 @@
 package com.vpnshare.client
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -23,10 +21,6 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 
 class MainActivity : AppCompatActivity() {
-    companion object {
-        private const val ADB_GRANT = "adb shell pm grant com.vpnshare.client.wear android.permission.WRITE_SECURE_SETTINGS"
-    }
-
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
         override fun run() {
@@ -45,6 +39,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var username: TextInputEditText
     private lateinit var password: TextInputEditText
 
+    private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            startVpnService(WearVpnService.ACTION_START)
+        } else {
+            VpnState.error = "مجوز VPN در پنجرهٔ سیستم تأیید نشد"
+            render()
+        }
+    }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,11 +67,10 @@ class MainActivity : AppCompatActivity() {
         port.setText(config.port.toString())
         username.setText(config.user)
         password.setText(config.pass)
-        powerButton.setOnClickListener { toggleProxy() }
+        powerButton.setOnClickListener { toggleVpn() }
         findViewById<MaterialButton>(R.id.btn_settings).setOnClickListener { showSettings(true) }
         findViewById<MaterialButton>(R.id.btn_back).setOnClickListener { showSettings(false) }
         findViewById<MaterialButton>(R.id.btn_apply).setOnClickListener { saveSettings() }
-        findViewById<MaterialButton>(R.id.btn_copy_adb).setOnClickListener { copyAdbCommand() }
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -97,56 +98,41 @@ class MainActivity : AppCompatActivity() {
         home.visibility = if (show) View.GONE else View.VISIBLE
     }
 
-    private fun toggleProxy() {
+    private fun toggleVpn() {
+        if (VpnState.running) {
+            startVpnService(WearVpnService.ACTION_STOP)
+            return
+        }
+        if (!Prefs.load(this).valid()) {
+            VpnState.error = "ابتدا سرور SOCKS5 را تنظیم کنید"
+            showSettings(true)
+            render()
+            return
+        }
         try {
-            if (VpnState.running) {
-                startProxyService(WatchProxyService.ACTION_STOP)
-                return
-            }
-            if (!Prefs.load(this).valid()) {
-                VpnState.error = "ابتدا سرور SOCKS5 را تنظیم کنید"
-                showSettings(true)
-                render()
-                return
-            }
-            if (!WearSystemProxy.hasWritePermission(this)) {
-                VpnState.error = "مجوز یک‌بارهٔ ADB لازم است؛ دستور را در تنظیمات ببینید."
-                showSettings(true)
-                render()
-                Toast.makeText(this, VpnState.error, Toast.LENGTH_LONG).show()
-                return
-            }
-            startProxyService(WatchProxyService.ACTION_START)
+            val consentIntent = VpnService.prepare(this)
+            if (consentIntent != null) vpnPermission.launch(consentIntent)
+            else startVpnService(WearVpnService.ACTION_START)
         } catch (t: Throwable) {
-            reportStartError(t)
+            Log.e("vpnclient", "Wear OS VPN service is unavailable", t)
+            VpnState.error = "سرویس VPN این نسخهٔ Wear OS در دسترس نیست: ${t.message ?: t.javaClass.simpleName}"
+            render()
+            Toast.makeText(this, VpnState.error, Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun startProxyService(action: String) {
+    private fun startVpnService(action: String) {
         try {
             ContextCompat.startForegroundService(
                 this,
-                Intent(this, WatchProxyService::class.java).setAction(action)
+                Intent(this, WearVpnService::class.java).setAction(action)
             )
         } catch (t: Throwable) {
-            reportStartError(t)
+            Log.e("vpnclient", "Unable to start Wear VPN service", t)
+            VpnState.error = "شروع سرویس VPN ناموفق بود: ${t.message ?: t.javaClass.simpleName}"
+            render()
+            Toast.makeText(this, VpnState.error, Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun reportStartError(t: Throwable) {
-        Log.e("vpnclient", "Unable to request Wear proxy", t)
-        VpnState.error = when {
-            t is SecurityException -> "مجوز Secure Settings یا اجرای سرویس داده نشده است. راهنمای تنظیمات را ببینید."
-            else -> "شروع پراکسی ناموفق بود: ${t.message ?: t.javaClass.simpleName}"
-        }
-        render()
-        Toast.makeText(this, VpnState.error, Toast.LENGTH_LONG).show()
-    }
-
-    private fun copyAdbCommand() {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Wear proxy permission", ADB_GRANT))
-        Toast.makeText(this, "دستور ADB کپی شد", Toast.LENGTH_LONG).show()
     }
 
     private fun saveSettings() {
@@ -160,11 +146,11 @@ class MainActivity : AppCompatActivity() {
             this,
             Prefs.Cfg(serverHost, serverPort, username.text?.toString().orEmpty(), password.text?.toString().orEmpty())
         )
-        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(host.windowToken, 0)
         Toast.makeText(
             this,
-            if (VpnState.running) "ذخیره شد؛ برای اعمال پراکسی را خاموش و روشن کنید" else "تنظیمات ذخیره شد",
+            if (VpnState.running) "ذخیره شد؛ برای اعمال تنظیمات VPN را خاموش و روشن کنید" else "تنظیمات ذخیره شد",
             Toast.LENGTH_LONG
         ).show()
         showSettings(false)
@@ -172,9 +158,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun render() {
         val active = VpnState.running
-        status.text = if (active) "پراکسی روشن" else "پراکسی خاموش"
+        status.text = if (active) "VPN روشن" else "VPN خاموش"
         status.setTextColor(if (active) Color.rgb(83, 205, 135) else Color.WHITE)
-        powerButton.text = if (active) "خاموش کردن" else "شروع پراکسی"
+        powerButton.text = if (active) "خاموش کردن VPN" else "شروع VPN کامل"
         powerButton.backgroundTintList = android.content.res.ColorStateList.valueOf(
             if (active) Color.rgb(175, 52, 52) else Color.rgb(49, 115, 230)
         )

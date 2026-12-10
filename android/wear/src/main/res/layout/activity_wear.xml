@@ -28,7 +28,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
-                android:text="قطع"
+                android:text="VPN خاموش"
                 android:textColor="#FFFFFF"
                 android:textSize="20sp"
                 android:textStyle="bold" />
@@ -51,7 +51,7 @@
                 android:layout_height="48dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="اتصال"
+                android:text="شروع VPN کامل"
                 android:textSize="15sp"
                 app:cornerRadius="24dp" />
 
@@ -61,7 +61,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center"
-                android:text="فقط برنامه‌های سازگار با پراکسی HTTP؛ UDP/QUIC و همهٔ برنامه‌ها تضمین‌شده نیستند."
+                android:text="ترافیک IPv4/IPv6 سایر برنامه‌ها از تونل TCP/UDP و SOCKS5 عبور می‌کند؛ UDP به پشتیبانی سرور نیاز دارد."
                 android:textColor="#DCE5F4"
                 android:textSize="11sp"
                 android:visibility="gone" />
@@ -186,20 +186,10 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
                 android:gravity="center"
-                android:text="برای اعمال پراکسی سیستم، یک‌بار Wireless debugging را فعال کنید و این دستور را از رایانه با ADB اجرا کنید:\n\nadb shell pm grant com.vpnshare.client.wear android.permission.WRITE_SECURE_SETTINGS\n\nاین روش فقط ترافیک برنامه‌هایی را می‌فرستد که پراکسی سیستم را رعایت می‌کنند؛ تونل کامل VPN نیست."
+                android:text="برای اولین اتصال، پنجرهٔ مجوز VPN اندروید را روی ساعت تأیید کنید. مجوز معمولاً ذخیره می‌شود و برای اتصال‌های بعدی لازم نیست هر بار تأیید کنید.\n\nمسیر پیش‌فرض IPv4 و IPv6 برای برنامه‌های دیگر وارد تونل TUN می‌شود؛ خود برنامه از مسیر VPN مستثناست تا اتصال SOCKS5 وارد تونل خودش نشود. ترافیک TCP و UDP از سرور SOCKS5 عبور می‌کند و سرور باید UDP ASSOCIATE را پشتیبانی کند. اگر firmware ساعت سرویس VPN را ارائه نکند، این برنامه نمی‌تواند آن را با فرمان ADB ایجاد کند."
                 android:textColor="#C8D0DC"
                 android:textDirection="ltr"
                 android:textSize="11sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_copy_adb"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:text="کپی دستور ADB"
-                android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_back"
