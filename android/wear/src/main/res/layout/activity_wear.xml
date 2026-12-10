@@ -56,21 +56,14 @@
                 app:cornerRadius="24dp" />
 
             <TextView
-                android:id="@+id/tv_download"
-                android:layout_width="wrap_content"
+                android:id="@+id/tv_proxy_limits"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="7dp"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="فقط برنامه‌های سازگار با پراکسی HTTP؛ UDP/QUIC و همهٔ برنامه‌ها تضمین‌شده نیستند."
                 android:textColor="#DCE5F4"
-                android:textSize="12sp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/tv_upload"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textColor="#DCE5F4"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
@@ -187,6 +180,26 @@
                 android:text="ذخیره"
                 android:textSize="14sp"
                 app:cornerRadius="24dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:text="برای اعمال پراکسی سیستم، یک‌بار Wireless debugging را فعال کنید و این دستور را از رایانه با ADB اجرا کنید:\n\nadb shell pm grant com.vpnshare.client.wear android.permission.WRITE_SECURE_SETTINGS\n\nاین روش فقط ترافیک برنامه‌هایی را می‌فرستد که پراکسی سیستم را رعایت می‌کنند؛ تونل کامل VPN نیست."
+                android:textColor="#C8D0DC"
+                android:textDirection="ltr"
+                android:textSize="11sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_copy_adb"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="کپی دستور ADB"
+                android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_back"
